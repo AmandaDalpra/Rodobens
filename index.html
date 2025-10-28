@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-br" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Consórcio Rodobens</title>
+    <!-- Carrega o Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carrega a biblioteca Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Configuração do modo escuro padrão do Tailwind -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class', // Ativa o modo escuro baseado na classe do HTML
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Estilo para garantir que os gráficos se ajustem ao contêiner */
+        .chart-container {
+            position: relative;
+            height: 400px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-sans antialiased">
+
+    <div class="container mx-auto p-4 md:p-8">
+        
+        <header class="mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-center text-blue-600 dark:text-blue-400">
+                Dashboard - Simulação Consórcio Rodobens
+            </h1>
+            <p class="text-center text-lg text-gray-600 dark:text-gray-400 mt-2">
+                Análise visual dos dados da sua simulação e histórico de lances.
+            </p>
+        </header>
+
+        <!-- Seção de Métricas Principais (KPIs) -->
+        <section class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-8">
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg text-center">
+                <span class="block text-sm font-medium text-gray-500 dark:text-gray-400">Crédito Total</span>
+                <span class="block text-3xl font-bold text-blue-600 dark:text-blue-400">R$ 1 mi</span>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg text-center">
+                <span class="block text-sm font-medium text-gray-500 dark:text-gray-400">Prazo Total</span>
+                <span class="block text-3xl font-bold">216</span>
+                <span class="block text-sm text-gray-500 dark:text-gray-400">meses</span>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg text-center">
+                <span class="block text-sm font-medium text-gray-500 dark:text-gray-400">Taxa Admin. (Total)</span>
+                <span class="block text-3xl font-bold">28,5%</span>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg text-center">
+                <span class="block text-sm font-medium text-gray-500 dark:text-gray-400">Parcela Inicial</span>
+                <span class="block text-3xl font-bold">R$ 6.366,70</span>
+                <span class="block text-sm text-gray-500 dark:text-gray-400">(R$ 3.183,35 na promo)</span>
+            </div>
+        </section>
+
+        <!-- Seção de Gráficos -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+            <!-- Gráfico 1: Histórico de Lances Ofertados (Stacked Bar) -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 text-center">Histórico de Lances Ofertados (Últimos 6 Meses)</h2>
+                <div class="chart-container">
+                    <canvas id="lanceHistoryChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Gráfico 2: Distribuição de Tipos de Lance (Doughnut) -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 text-center">Distribuição Total de Lances (6 Meses)</h2>
+                <div class="chart-container" style="height: 400px;">
+                    <canvas id="lanceDistributionChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Gráfico 3: Estimativa de Parcela Final (Horizontal Bar) -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 text-center">Estimativa da Parcela Final (Cenários INCC)</h2>
+                <div class="chart-container">
+                    <canvas id="finalInstallmentChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Gráfico 4: Tendência do Lance Livre Vencedor (Line) -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 text-center">Tendência do Percentual Vencedor (Lance Livre)</h2>
+                <div class="chart-container">
+                    <canvas id="winningBidChart"></canvas>
+                </div>
+            </div>
+
+        </section>
+
+        <footer class="text-center text-sm text-gray-500 dark:text-gray-400 mt-8">
+            Dados extraídos do documento "Simulação – Consórcio Rodobens (1).pdf".
+        </footer>
+
+    </div>
+
+    <script>
+        // Função para formatar números como moeda (Real Brasileiro)
+        const formatCurrency = (value) => {
+            return new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+            }).format(value);
+        };
+
+        // Função para formatar números como porcentagem
+        const formatPercent = (value) => {
+            return value.toFixed(2).replace('.', ',') + '%';
+        };
+
+        // Aguarda o carregamento do DOM para inicializar os gráficos
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // Define os dados extraídos do PDF
+            const chartData = {
+                // Dados para o Gráfico 1 (Histórico de Lances)
+                lanceHistory: {
+                    labels: ['Maio/25', 'Junho/25', 'Julho/25', 'Agosto/25', 'Setembro/25', 'Outubro/25'],
+                    datasets: [
+                        {
+                            label: 'Sorteio',
+                            data: [1035, 1052, 1040, 1100, 1185, 1274],
+                            backgroundColor: 'rgba(59, 130, 246, 0.7)', // blue-500
+                        },
+                        {
+                            label: 'Lance Fixo I',
+                            data: [295, 302, 286, 294, 295, 326],
+                            backgroundColor: 'rgba(139, 92, 246, 0.7)', // violet-500
+                        },
+                        {
+                            label: 'Lance Fixo II',
+                            data: [230, 220, 315, 305, 310, 395],
+                            backgroundColor: 'rgba(16, 185, 129, 0.7)', // green-500
+                        },
+                        {
+                            label: 'Lance Livre',
+                            data: [73, 70, 53, 8, 80, 89],
+                            backgroundColor: 'rgba(234, 179, 8, 0.7)', // yellow-500
+                        }
+                    ]
+                },
+                // Dados para o Gráfico 2 (Distribuição de Lances)
+                lanceDistribution: {
+                    labels: ['Sorteio', 'Lance Fixo I', 'Lance Fixo II', 'Lance Livre'],
+                    // Totais calculados dos últimos 6 meses
+                    data: [
+                        1035 + 1052 + 1040 + 1100 + 1185 + 1274, // Sorteio
+                        295 + 302 + 286 + 294 + 295 + 326,       // Fixo I
+                        230 + 220 + 315 + 305 + 310 + 395,       // Fixo II
+                        73 + 70 + 53 + 8 + 80 + 89                // Livre
+                    ],
+                    colors: [
+                        'rgba(59, 130, 246, 0.8)',  // blue-500
+                        'rgba(139, 92, 246, 0.8)', // violet-500
+                        'rgba(16, 185, 129, 0.8)',  // green-500
+                        'rgba(234, 179, 8, 0.8)'   // yellow-500
+                    ]
+                },
+                // Dados para o Gráfico 3 (Cenários de Parcela Final)
+                finalInstallment: {
+                    labels: ['Otimista (3% a.a.)', 'Médio (6% a.a.)', 'Pessimista (8% a.a.)'],
+                    data: [7827.43, 10845.04, 14901.69],
+                    colors: [
+                        'rgba(16, 185, 129, 0.7)', // green-500
+                        'rgba(234, 179, 8, 0.7)',  // yellow-500
+                        'rgba(239, 68, 68, 0.7)'   // red-500
+                    ]
+                },
+                // Dados para o Gráfico 4 (Tendência Lance Livre Vencedor)
+                winningBidTrend: {
+                    labels: ['Maio/25', 'Junho/25', 'Julho/25', 'Agosto/25', 'Setembro/25', 'Outubro/25'],
+                    // Percentual de Lance Vencedor para "Lance Livre"
+                    data: [39.00, 39.00, 0.00, 54.00, 57.50, 71.75]
+                }
+            };
+
+            // Cores dos textos e grades para o modo escuro
+            const textColors = 'rgba(156, 163, 175, 1)'; // gray-400
+            const gridColors = 'rgba(55, 65, 81, 1)';   // gray-700
+
+            // --- Configuração Gráfico 1: Histórico de Lances (Barra Empilhada) ---
+            const ctx1 = document.getElementById('lanceHistoryChart').getContext('2d');
+            new Chart(ctx1, {
+                type: 'bar',
+                data: chartData.lanceHistory,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: { display: false },
+                        legend: { labels: { color: textColors } },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `${context.dataset.label}: ${context.formattedValue} lances`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            stacked: true,
+                            ticks: { color: textColors },
+                            grid: { color: gridColors }
+                        },
+                        y: {
+                            stacked: true,
+                            beginAtZero: true,
+                            ticks: { color: textColors },
+                            grid: { color: gridColors },
+                            title: {
+                                display: true,
+                                text: 'Quantidade de Lances Ofertados',
+                                color: textColors
+                            }
+                        }
+                    }
+                }
+            });
+
+            // --- Configuração Gráfico 2: Distribuição de Lances (Doughnut) ---
+            const ctx2 = document.getElementById('lanceDistributionChart').getContext('2d');
+            new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: chartData.lanceDistribution.labels,
+                    datasets: [{
+                        data: chartData.lanceDistribution.data,
+                        backgroundColor: chartData.lanceDistribution.colors,
+                        borderColor: 'rgba(31, 41, 55, 1)', // gray-800
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { color: textColors } },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    const label = context.label || '';
+                                    const value = context.parsed;
+                                    const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                                    const percentage = ((value / total) * 100).toFixed(1);
+                                    return `${label}: ${value} lances (${percentage}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // --- Configuração Gráfico 3: Parcela Final (Barra Horizontal) ---
+            const ctx3 = document.getElementById('finalInstallmentChart').getContext('2d');
+            new Chart(ctx3, {
+                type: 'bar',
+                data: {
+                    labels: chartData.finalInstallment.labels,
+                    datasets: [{
+                        label: 'Parcela Final Estimada',
+                        data: chartData.finalInstallment.data,
+                        backgroundColor: chartData.finalInstallment.colors
+                    }]
+                },
+                options: {
+                    indexAxis: 'y', // Transforma em barra horizontal
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `Valor: ${formatCurrency(context.parsed.x)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            ticks: { 
+                                color: textColors,
+                                callback: (value) => formatCurrency(value)
+                            },
+                            grid: { color: gridColors }
+                        },
+                        y: {
+                            ticks: { color: textColors },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+
+            // --- Configuração Gráfico 4: Tendência Lance Livre (Linha) ---
+            const ctx4 = document.getElementById('winningBidChart').getContext('2d');
+            new Chart(ctx4, {
+                type: 'line',
+                data: {
+                    labels: chartData.winningBidTrend.labels,
+                    datasets: [{
+                        label: '% Vencedor (Lance Livre)',
+                        data: chartData.winningBidTrend.data,
+                        borderColor: 'rgba(234, 179, 8, 1)', // yellow-500
+                        backgroundColor: 'rgba(234, 179, 8, 0.1)',
+                        fill: true,
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `Percentual: ${formatPercent(context.parsed.y)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: textColors },
+                            grid: { color: gridColors }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { 
+                                color: textColors,
+                                callback: (value) => formatPercent(value)
+                            },
+                            grid: { color: gridColors },
+                            title: {
+                                display: true,
+                                text: 'Percentual do Lance (%)',
+                                color: textColors
+                            }
+                        }
+                    }
+                }
+            });
+
+        });
+    </script>
+
+</body>
+</html>
